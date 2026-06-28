@@ -1,5 +1,11 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { userNavItems } from '../../data/userMockData';
+
+const userNavItems = [
+  { label: '상권 분석', path: '/user/input' },
+  { label: '매물 비교', path: '/user/properties' },
+  { label: '수익 시뮬레이터', path: '/user/simulator' },
+  { label: 'AI 리포트', path: '/user/report' },
+];
 
 const brokerNavItems = [
   { label: '대시보드', path: '/broker/dashboard' },
@@ -16,9 +22,9 @@ export function Header() {
     <header className="app-header">
       <Link className="brand" to="/">SPOT FIT</Link>
       {navItems.length > 0 && (
-        <nav className="nav">
+        <nav className="nav" aria-label="주요 메뉴">
           {navItems.map((item) => (
-            <NavLink key={item.path} to={item.path} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <NavLink key={item.path} to={item.path} className={({ isActive }) => (isActive ? 'active' : '')} end>
               {item.label}
             </NavLink>
           ))}

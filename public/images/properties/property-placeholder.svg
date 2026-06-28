@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="건물 이미지 없음">
+  <rect width="640" height="420" fill="#eef5ff"/>
+  <rect x="126" y="96" width="388" height="248" rx="12" fill="#ffffff" stroke="#cbd8ea" stroke-width="8"/>
+  <rect x="174" y="138" width="74" height="58" rx="6" fill="#d8e6f8"/>
+  <rect x="284" y="138" width="74" height="58" rx="6" fill="#d8e6f8"/>
+  <rect x="394" y="138" width="74" height="58" rx="6" fill="#d8e6f8"/>
+  <rect x="174" y="224" width="74" height="58" rx="6" fill="#d8e6f8"/>
+  <rect x="284" y="224" width="74" height="120" rx="6" fill="#2563eb" opacity=".85"/>
+  <rect x="394" y="224" width="74" height="58" rx="6" fill="#d8e6f8"/>
+  <text x="320" y="382" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#64748b">SPOT FIT</text>
+</svg>

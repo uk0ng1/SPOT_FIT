@@ -1,71 +1,322 @@
-import { useMemo, useState } from 'react';
-import { Info, Save, Star } from 'lucide-react';
-import { simulatorDefaults } from '../../data/userMockData';
-import { SimulatorSlider } from '../SimulatorSlider';
+import { useEffect, useMemo, useState } from 'react';
+import { Info, Save, Star, X } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ChartCard } from '../ChartCard';
+import { calculateBep, type BepPayload, type BepResult } from '../../services/api';
+import { useSpotFit } from '../../context/SpotFitContext';
 
-type SimKey = (typeof simulatorDefaults)[number]['key'];
+type SimForm = {
+  rent: number;
+  maintenanceFee: number;
+  deposit: number;
+  premium: number;
+  interiorCost: number;
+  laborCost: number;
+  materialCostRate: number;
+  avgPrice: number;
+  expectedCustomersPerDay: number;
+  openDays: number;
+  otherFixedCost: number;
+};
+
+type ScenarioKey = 'conservative' | 'standard' | 'optimistic';
+
+const defaultForm: SimForm = {
+  rent: 120,
+  maintenanceFee: 15,
+  deposit: 2000,
+  premium: 500,
+  interiorCost: 1500,
+  laborCost: 250,
+  materialCostRate: 35,
+  avgPrice: 5000,
+  expectedCustomersPerDay: 60,
+  openDays: 26,
+  otherFixedCost: 50,
+};
+
+const scenarios: Array<{ key: ScenarioKey; label: string; multiplier: number }> = [
+  { key: 'conservative', label: '보수 시나리오', multiplier: 0.7 },
+  { key: 'standard', label: '기준 시나리오', multiplier: 1 },
+  { key: 'optimistic', label: '낙관 시나리오', multiplier: 1.3 },
+];
+
+const scenarioInfo: Record<ScenarioKey, { title: string; lines: string[] }> = {
+  conservative: {
+    title: '보수 시나리오 기준',
+    lines: [
+      '기준 입력값보다 낮은 수요를 가정합니다.',
+      '일평균 예상 고객 수의 70%를 적용해 계산합니다.',
+      '매출이 기대보다 낮을 때의 수익 안정성을 확인하기 위한 시나리오입니다.',
+    ],
+  },
+  standard: {
+    title: '기준 시나리오 기준',
+    lines: [
+      '사용자가 입력한 값을 그대로 적용합니다.',
+      '객단가, 일평균 예상 고객 수, 월 영업일 수를 바탕으로 월 예상매출을 계산합니다.',
+      '가장 기본이 되는 수익성 판단 기준입니다.',
+    ],
+  },
+  optimistic: {
+    title: '낙관 시나리오 기준',
+    lines: [
+      '기준 입력값보다 높은 수요를 가정합니다.',
+      '일평균 예상 고객 수의 130%를 적용해 계산합니다.',
+      '홍보 효과, 입지 강점, 유동인구 증가 등 긍정적 상황을 반영한 시나리오입니다.',
+    ],
+  },
+};
+
+function wonToManwon(value: number) {
+  return Math.round(value / 10000);
+}
+
+function numberOrZero(value: string) {
+  return value === '' ? 0 : Number(value);
+}
+
+function formatManwon(value: number) {
+  return `${wonToManwon(value).toLocaleString()}만원`;
+}
 
 export function ProfitSimulator() {
-  const [values, setValues] = useState<Record<SimKey, number>>(
-    Object.fromEntries(simulatorDefaults.map((item) => [item.key, item.value])) as Record<SimKey, number>
-  );
+  const navigate = useNavigate();
+  const {
+    selectedListing,
+    bepResult,
+    setBepResult,
+    scenarioResults,
+    setScenarioResults,
+    isBepLoading,
+    setIsBepLoading,
+    bepError,
+    setBepError,
+  } = useSpotFit();
+  const [form, setForm] = useState<SimForm>(() => ({
+    ...defaultForm,
+    rent: selectedListing?.rentAmount || defaultForm.rent,
+    maintenanceFee: selectedListing?.maintenanceFeeAmount || defaultForm.maintenanceFee,
+    deposit: selectedListing?.depositAmount || defaultForm.deposit,
+    premium: selectedListing?.premiumAmount || defaultForm.premium,
+  }));
+  const [openInfo, setOpenInfo] = useState<ScenarioKey | null>(null);
 
-  const result = useMemo(() => {
-    const variableCost = values.sales * (values.costRate / 100);
-    const fixedCost = values.labor + values.rent + values.maintenance + values.etc;
-    const profit = Math.round(values.sales - variableCost - fixedCost);
-    const contributionRate = 1 - values.costRate / 100;
-    const breakEven = Math.round(fixedCost / contributionRate);
-    const margin = Number(((profit / values.sales) * 100).toFixed(1));
-    const scenario = [1000, 1500, 2000].map((sales) => ({
-      name: `${sales.toLocaleString()}만원`,
-      profit: Math.round(sales - sales * (values.costRate / 100) - fixedCost),
+  useEffect(() => {
+    if (!selectedListing) return;
+    setForm((current) => ({
+      ...current,
+      rent: selectedListing.rentAmount,
+      maintenanceFee: selectedListing.maintenanceFeeAmount,
+      deposit: selectedListing.depositAmount,
+      premium: selectedListing.premiumAmount,
     }));
-    return { fixedCost, contributionRate, breakEven, profit, margin, scenario };
-  }, [values]);
+  }, [selectedListing]);
+
+  const basePayload = useMemo<BepPayload>(() => ({
+    rent: form.rent,
+    maintenanceFee: form.maintenanceFee,
+    deposit: form.deposit,
+    premium: form.premium,
+    interiorCost: form.interiorCost,
+    laborCost: form.laborCost,
+    materialCostRate: form.materialCostRate / 100,
+    avgPrice: form.avgPrice,
+    expectedCustomersPerDay: form.expectedCustomersPerDay,
+    openDays: form.openDays,
+    otherFixedCost: form.otherFixedCost,
+  }), [form]);
+
+  const chartData = scenarios
+    .map((scenario) => {
+      const result = scenarioResults[scenario.key];
+      return result ? { name: scenario.label.replace(' 시나리오', ''), profit: wonToManwon(result.expectedProfit) } : null;
+    })
+    .filter((item): item is { name: string; profit: number } => Boolean(item));
+
+  async function handleCalculate() {
+    setIsBepLoading(true);
+    setBepError('');
+    try {
+      const results = await Promise.all(
+        scenarios.map((scenario) =>
+          calculateBep({
+            ...basePayload,
+            expectedCustomersPerDay: Math.max(1, basePayload.expectedCustomersPerDay * scenario.multiplier),
+          })
+        )
+      );
+
+      const nextScenarioResults = {
+        conservative: results[0],
+        standard: results[1],
+        optimistic: results[2],
+      };
+
+      setScenarioResults(nextScenarioResults);
+      setBepResult(nextScenarioResults.standard);
+    } catch (err) {
+      setBepError(err instanceof Error ? err.message : 'BEP 계산 API 호출에 실패했습니다.');
+    } finally {
+      setIsBepLoading(false);
+    }
+  }
 
   return (
     <section className="page sim-page">
       <div className="sim-hero">
         <div>
-          <span className="pill"><Star size={17} /> 데이터 기반 수익 예측으로 선명한 의사결정</span>
-          <h1>손익분기점과 월 수익 시뮬레이션</h1>
-          <p>매출과 비용 조건을 조정하며 예상 순이익과 손익분기점을 실시간으로 확인하세요.</p>
+          <span className="pill"><Star size={17} /> 공식 기반 BEP 계산</span>
+          <h1>손익분기점과 수익성 시뮬레이션</h1>
+          <p>
+            {selectedListing
+              ? `${selectedListing.name}의 임대 조건을 기본값으로 불러왔습니다.`
+              : '선택된 매물이 없으면 기본값으로 계산합니다. 매물 비교 화면에서 매물을 선택하면 비용이 자동 반영됩니다.'}
+          </p>
         </div>
       </div>
+
       <div className="sim-layout">
         <div>
-          <div className="sim-control-card">
-            {simulatorDefaults.map(({ key: simKey, ...item }) => (
-              <SimulatorSlider
-                key={simKey}
-                {...item}
-                value={values[simKey]}
-                onChange={(value) => setValues((current) => ({ ...current, [simKey]: value }))}
-              />
-            ))}
+          <div className="sim-control-card sim-form-grid">
+            <NumberField label="월세" value={form.rent} unit="만원" onChange={(value) => setForm((current) => ({ ...current, rent: value }))} />
+            <NumberField label="관리비" value={form.maintenanceFee} unit="만원" onChange={(value) => setForm((current) => ({ ...current, maintenanceFee: value }))} />
+            <NumberField label="보증금" value={form.deposit} unit="만원" onChange={(value) => setForm((current) => ({ ...current, deposit: value }))} />
+            <NumberField label="권리금" value={form.premium} unit="만원" onChange={(value) => setForm((current) => ({ ...current, premium: value }))} />
+            <NumberField label="인테리어비" value={form.interiorCost} unit="만원" onChange={(value) => setForm((current) => ({ ...current, interiorCost: value }))} />
+            <NumberField label="인건비" value={form.laborCost} unit="만원" onChange={(value) => setForm((current) => ({ ...current, laborCost: value }))} />
+            <NumberField label="재료비율" value={form.materialCostRate} unit="%" onChange={(value) => setForm((current) => ({ ...current, materialCostRate: value }))} />
+            <NumberField label="객단가" value={form.avgPrice} unit="원" onChange={(value) => setForm((current) => ({ ...current, avgPrice: value }))} />
+            <NumberField label="일 방문객" value={form.expectedCustomersPerDay} unit="명" onChange={(value) => setForm((current) => ({ ...current, expectedCustomersPerDay: value }))} />
+            <NumberField label="영업일" value={form.openDays} unit="일" onChange={(value) => setForm((current) => ({ ...current, openDays: value }))} />
+            <NumberField label="기타 고정비" value={form.otherFixedCost} unit="만원" onChange={(value) => setForm((current) => ({ ...current, otherFixedCost: value }))} />
+            {bepError && <p className="api-error full-span">{bepError}</p>}
+            <button className="primary-wide full-span" type="button" onClick={handleCalculate} disabled={isBepLoading}>
+              {isBepLoading ? '3개 시나리오 계산 중...' : 'BEP 계산하기'}
+            </button>
           </div>
+
           <div className="sim-metrics">
-            <Metric label="총 고정비" value={`${result.fixedCost.toLocaleString()}만원`} />
-            <Metric label="공헌이익률" value={`${Math.round(result.contributionRate * 100)}%`} highlight />
-            <Metric label="손익분기 매출" value={`${result.breakEven.toLocaleString()}만원`} />
+            <Metric label="기준 월 예상매출" value={bepResult ? formatManwon(bepResult.monthlySales) : '계산 후 표시'} />
+            <Metric label="기준 월 고정비" value={bepResult ? formatManwon(bepResult.fixedCost) : '계산 후 표시'} highlight />
+            <Metric label="기준 예상 순이익" value={bepResult ? formatManwon(bepResult.expectedProfit) : '계산 후 표시'} />
           </div>
         </div>
+
         <div className="sim-results">
           <div className="profit-card">
-            <div><h3>예상 월 순이익 <Info size={17} /></h3><strong>{result.profit.toLocaleString()}만원</strong><span>이익률 {result.margin}%</span></div>
+            <div>
+              <h3>기준 시나리오 결과 <Info size={17} /></h3>
+              <strong>{bepResult ? formatManwon(bepResult.expectedProfit) : '계산 전'}</strong>
+              <span>{bepResult ? `수익률 ${bepResult.profitMargin}%` : '버튼을 눌러 BEP를 계산하세요'}</span>
+            </div>
             <div className="money-icon">₩</div>
           </div>
-          <ChartCard data={result.scenario} />
-          <div className="scenario-grid">
-            {result.scenario.map((item, index) => <article className={index === 1 ? 'active' : ''} key={item.name}><span>{['보수 시나리오', '기준 시나리오', '성장 시나리오'][index]}</span><small>월 매출 {item.name}</small><strong>{item.profit.toLocaleString()}만원</strong><em>이익률 {((item.profit / Number(item.name.replace(/[^0-9]/g, ''))) * 100).toFixed(1)}%</em></article>)}
+
+          {chartData.length > 0 && <ChartCard data={chartData} />}
+
+          {bepResult ? (
+            <div className="scenario-result-grid">
+              {scenarios.map((scenario) => (
+                <ScenarioCard
+                  key={scenario.key}
+                  scenarioKey={scenario.key}
+                  label={scenario.label}
+                  multiplier={scenario.multiplier}
+                  baseCustomers={form.expectedCustomersPerDay}
+                  result={scenarioResults[scenario.key]}
+                  openInfo={openInfo}
+                  onToggleInfo={(key) => setOpenInfo((current) => (current === key ? null : key))}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="guide-card">
+              <div className="icon-tile blue"><Info size={26} /></div>
+              <p><strong>계산 대기</strong>입력값을 조정한 뒤 BEP 계산하기 버튼을 누르면 보수/기준/낙관 시나리오가 표시됩니다.</p>
+            </div>
+          )}
+
+          <div className="button-row">
+            <button className="save-btn" type="button" onClick={() => navigate('/user/report')}>
+              <Save size={22} /> AI 리포트 생성
+            </button>
+            <Link className="secondary-btn" to="/user/properties">매물 비교로 돌아가기</Link>
           </div>
-          <div className="guide-card"><div className="icon-tile blue"><Info size={26} /></div><p><strong>해석 가이드</strong>현재 조건에서는 월 {result.breakEven.toLocaleString()}만원 이상 매출이 발생해야 손익분기점을 넘길 수 있습니다.</p></div>
-          <button className="save-btn"><Save size={22} /> 리포트 저장</button>
         </div>
       </div>
     </section>
+  );
+}
+
+function ScenarioCard({
+  scenarioKey,
+  label,
+  multiplier,
+  baseCustomers,
+  result,
+  openInfo,
+  onToggleInfo,
+}: {
+  scenarioKey: ScenarioKey;
+  label: string;
+  multiplier: number;
+  baseCustomers: number;
+  result: BepResult | null;
+  openInfo: ScenarioKey | null;
+  onToggleInfo: (key: ScenarioKey) => void;
+}) {
+  const info = scenarioInfo[scenarioKey];
+  const customers = Math.round(baseCustomers * multiplier);
+  const isOpen = openInfo === scenarioKey;
+
+  if (!result) return null;
+
+  return (
+    <article className={`scenario-result-card ${scenarioKey === 'standard' ? 'active' : ''}`}>
+      <div className="scenario-card-title">
+        <h3>{label}</h3>
+        <button
+          type="button"
+          className="scenario-info-button"
+          onClick={() => onToggleInfo(scenarioKey)}
+          aria-label={`${label} 기준 설명 보기`}
+        >
+          <Info size={15} />
+        </button>
+        {isOpen && (
+          <div className="scenario-popover">
+            <button type="button" className="scenario-popover-close" onClick={() => onToggleInfo(scenarioKey)} aria-label="설명 닫기">
+              <X size={14} />
+            </button>
+            <strong>{info.title}</strong>
+            {info.lines.map((line) => <p key={line}>{line}</p>)}
+            <small>월 예상매출은 매물 자체의 고정 정보가 아니라 사용자가 입력한 객단가, 예상 고객 수, 영업일 수를 기반으로 계산한 값입니다.</small>
+          </div>
+        )}
+      </div>
+      <dl>
+        <div><dt>일평균 고객 수</dt><dd>{customers.toLocaleString()}명</dd></div>
+        <div><dt>월 예상매출</dt><dd>{formatManwon(result.monthlySales)}</dd></div>
+        <div><dt>월 고정비</dt><dd>{formatManwon(result.fixedCost)}</dd></div>
+        <div><dt>월 변동비</dt><dd>{formatManwon(result.variableCost)}</dd></div>
+        <div><dt>예상 순이익</dt><dd>{formatManwon(result.expectedProfit)}</dd></div>
+        <div><dt>BEP 매출</dt><dd>{formatManwon(result.bepSales)}</dd></div>
+        <div><dt>BEP 일 방문객</dt><dd>{result.bepCustomersPerDay.toLocaleString()}명</dd></div>
+        <div><dt>초기비용</dt><dd>{formatManwon(result.initialCost)}</dd></div>
+        <div><dt>수익률</dt><dd>{result.profitMargin}%</dd></div>
+      </dl>
+    </article>
+  );
+}
+
+function NumberField({ label, value, unit, onChange }: { label: string; value: number; unit: string; onChange: (value: number) => void }) {
+  return (
+    <label className="sim-number-field">
+      <span>{label}</span>
+      <input type="number" value={value} onChange={(event) => onChange(numberOrZero(event.target.value))} />
+      <em>{unit}</em>
+    </label>
   );
 }
 

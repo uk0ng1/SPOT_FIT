@@ -64,7 +64,7 @@ export const kpis = [
 export const features = [
   { title: '입지 분석', body: '유동인구, 경쟁업체, 소비성향 등 다양한 데이터를 기반으로 최적의 입지를 찾아드립니다.', icon: MapPin, tone: 'blue' },
   { title: '공실 매물', body: '실시간 공실 정보를 수집하여 조건에 맞는 매물을 빠르게 비교할 수 있습니다.', icon: Store, tone: 'mint' },
-  { title: '손익분기점', body: '예상 매출과 비용을 분석해 월 수익과 손익분기점을 예측해 드립니다.', icon: TrendingUp, tone: 'violet' },
+  { title: '손익분기점', body: '수익성 시뮬레이터 입력값을 바탕으로 월 수익과 손익분기점을 계산합니다.', icon: TrendingUp, tone: 'violet' },
 ];
 
 export const conditionOptions = {
@@ -91,7 +91,6 @@ export const properties = [
     fee: '10만원',
     size: '14평',
     fixed: '310만원',
-    sales: '950만원',
     fit: 87,
     status: '매우 높음',
     color: 'blue' as RegionColor,
@@ -105,7 +104,6 @@ export const properties = [
     fee: '20만원',
     size: '18평',
     fixed: '390만원',
-    sales: '1,250만원',
     fit: 78,
     status: '높음',
     color: 'mint' as RegionColor,
@@ -119,7 +117,6 @@ export const properties = [
     fee: '15만원',
     size: '16평',
     fixed: '340만원',
-    sales: '1,050만원',
     fit: 82,
     status: '높음',
     color: 'violet' as RegionColor,
@@ -136,7 +133,7 @@ export const simulatorDefaults = [
 ] as const;
 
 export const dashboardBadges = [
-  { icon: Bot, title: 'AI 상권 추천', desc: '데이터 기반 최적 상권 제안' },
+  { icon: Bot, title: '조건 기반 상권 추천', desc: '입력 조건과 매물 데이터 기반 순위' },
   { icon: Store, title: '실시간 매물 비교', desc: '공실 매물 한눈에 비교' },
   { icon: TrendingUp, title: '월 수익 시뮬레이션', desc: '손익분기점까지 예측' },
 ];
