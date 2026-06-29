@@ -13,6 +13,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DOWNLOADS_DIR = Path.home() / "Downloads"
 CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache"
+# 배포 환경(Cloud Run 등)에는 ~/Downloads 원본이 없으므로, 미리 만들어 둔 번들
+# 데이터(backend/data/, build_deploy_data.py로 생성)를 fallback으로 쓴다.
+BUNDLED_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
 @dataclass(frozen=True)
@@ -82,13 +85,21 @@ class DataLoaderService:
     self._loaded = True
 
   def _load_aggregated_traffic_records(self) -> list[TrafficRecord]:
-    path = self._resolve_path(
-      "TRAFFIC_CSV_PATH",
-      [
-        DOWNLOADS_DIR / "강원특별자치도 춘천시_관광지 및 상권 정밀 위치기반 이용자 실태 현황_20211221 (1).csv",
-        DOWNLOADS_DIR / "강원특별자치도 춘천시_관광지 및 상권 정밀 위치기반 이용자 실태 현황_20211221.csv",
-      ],
-    )
+    try:
+      path = self._resolve_path(
+        "TRAFFIC_CSV_PATH",
+        [
+          DOWNLOADS_DIR / "강원특별자치도 춘천시_관광지 및 상권 정밀 위치기반 이용자 실태 현황_20211221 (1).csv",
+          DOWNLOADS_DIR / "강원특별자치도 춘천시_관광지 및 상권 정밀 위치기반 이용자 실태 현황_20211221.csv",
+        ],
+      )
+    except FileNotFoundError:
+      bundled = BUNDLED_DATA_DIR / "traffic_aggregated.pkl"
+      if not bundled.exists():
+        raise
+      with bundled.open("rb") as file:
+        return pickle.load(file)
+
     cached = load_cache(path, "traffic_aggregated")
     if cached is not None:
       return cached
@@ -128,13 +139,19 @@ class DataLoaderService:
     return records
 
   def _load_sales_records(self) -> list[SalesRecord]:
-    path = self._resolve_path(
-      "SALES_CSV_PATH",
-      [
-        DOWNLOADS_DIR / "강원특별자치도 춘천시_상권 매출현황_20230701 (1).csv",
-        DOWNLOADS_DIR / "강원특별자치도 춘천시_상권 매출현황_20230701.csv",
-      ],
-    )
+    try:
+      path = self._resolve_path(
+        "SALES_CSV_PATH",
+        [
+          DOWNLOADS_DIR / "강원특별자치도 춘천시_상권 매출현황_20230701 (1).csv",
+          DOWNLOADS_DIR / "강원특별자치도 춘천시_상권 매출현황_20230701.csv",
+        ],
+      )
+    except FileNotFoundError:
+      path = BUNDLED_DATA_DIR / "sales.csv"
+      if not path.exists():
+        raise
+
     records: list[SalesRecord] = []
     with path.open("r", encoding="cp949", newline="") as file:
       for row in csv.DictReader(file):
@@ -155,7 +172,10 @@ class DataLoaderService:
   def _load_vacant_stores(self) -> list[VacantStore]:
     path = self._resolve_path(
       "VACANT_STORE_CSV_PATH",
-      [PROJECT_ROOT / "춘천_상가부동산_매물_가상데이터_202606.csv"],
+      [
+        PROJECT_ROOT / "춘천_상가부동산_매물_가상데이터_202606.csv",
+        BUNDLED_DATA_DIR / "vacant_stores.csv",
+      ],
     )
     stores: list[VacantStore] = []
     with path.open("r", encoding="utf-8-sig", newline="") as file:

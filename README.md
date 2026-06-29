@@ -12,6 +12,33 @@ The listing data stays in the frontend CSV. Recommendations are rule-based: the 
 4. Run the profitability simulator.
 5. Generate the final AI startup report.
 
+## Screenshots
+
+### Landing
+Single entry point into the recommendation flow.
+
+![Landing](docs/screenshots/landing.png)
+
+### Startup Condition Input
+Business type, budget, store size, target customer, and priority filters.
+
+![Condition Input](docs/screenshots/input.png)
+
+### Listing Comparison
+Recommended listings ranked by score with rent, area, and market info.
+
+![Listing Comparison](docs/screenshots/properties.png)
+
+### Profitability Simulator
+BEP and expected profit calculation from price, daily customers, and costs.
+
+![Profitability Simulator](docs/screenshots/simulator.png)
+
+### AI Startup Report
+Gemini-generated summary of the selected listing, score breakdown, and BEP result.
+
+![AI Report](docs/screenshots/report.png)
+
 ## Routes
 
 | Route | Description |
