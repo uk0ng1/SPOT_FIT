@@ -12,3 +12,6 @@ venv/
 .venv/
 .DS_Store
 Thumbs.db
+backend/.cache/
+*-server.log
+*-server.err.log

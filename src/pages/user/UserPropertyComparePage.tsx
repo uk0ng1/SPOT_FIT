@@ -1,19 +1,26 @@
 import { Building2, MapPin, RefreshCw, Store } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { MapMockup } from '../../components/user/MapMockup';
 import { PropertyCompareTable, type RecommendedProperty } from '../../components/user/PropertyCompareTable';
 import { PropertyRecommendationModal } from '../../components/user/PropertyRecommendationModal';
-import { properties, propertySummary } from '../../data/propertyListings';
+import { properties } from '../../data/propertyListings';
 import { useSpotFit } from '../../context/SpotFitContext';
 import type { RecommendationResult } from '../../services/api';
-import { getPropertyImageUrl, PROPERTY_IMAGE_PLACEHOLDER } from '../../utils/propertyImageMapper';
+import { getPropertyImageUrl } from '../../utils/propertyImageMapper';
 
 type DisplayProperty = RecommendedProperty;
-
 type SortKey = 'score' | 'rentAsc' | 'depositAsc' | 'areaDesc' | 'gradeDesc';
+type AreaRangeKey = '전체' | 'small' | 'medium' | 'large' | 'xlarge';
 
 const gradeOrder: Record<string, number> = { S: 5, A: 4, B: 3, C: 2, D: 1 };
+const areaRangeLabels: Record<AreaRangeKey, string> = {
+  전체: '전체',
+  small: '20평 이하',
+  medium: '21~50평',
+  large: '51~100평',
+  xlarge: '101평 이상',
+};
 
 function recommendationId(recommendation: RecommendationResult) {
   return recommendation.id || recommendation.storeId || '';
@@ -31,13 +38,20 @@ function hasCompleteRecommendation(recommendation: RecommendationResult) {
 function fallbackReasons(property: DisplayProperty) {
   return [
     `${property.name}은 입력 조건 기준 추천 후보로 평가되었습니다.`,
-    `입지 적합도 ${property.fit}점으로 다른 공실 후보와 비교되었습니다.`,
+    `입지 적합도 ${property.fit}점으로 다른 후보 매물과 비교되었습니다.`,
     '세부 점수와 반경 500m 상권 분석을 함께 확인할 수 있습니다.',
   ];
 }
 
+function matchesAreaRange(property: DisplayProperty, range: AreaRangeKey) {
+  if (range === '전체') return true;
+  if (range === 'small') return property.areaPyeong <= 20;
+  if (range === 'medium') return property.areaPyeong > 20 && property.areaPyeong <= 50;
+  if (range === 'large') return property.areaPyeong > 50 && property.areaPyeong <= 100;
+  return property.areaPyeong >= 101;
+}
+
 export function UserPropertyComparePage() {
-  const navigate = useNavigate();
   const { recommendations, selectedListing, setSelectedListing } = useSpotFit();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey>('score');
@@ -46,6 +60,7 @@ export function UserPropertyComparePage() {
   const [maxRent, setMaxRent] = useState<number | ''>('');
   const [parkingOnly, setParkingOnly] = useState(false);
   const [propertyType, setPropertyType] = useState('전체');
+  const [areaRange, setAreaRange] = useState<AreaRangeKey>('전체');
   const [analysisProperty, setAnalysisProperty] = useState<DisplayProperty | null>(null);
 
   const propertyById = useMemo(() => new Map(properties.map((property) => [property.id, property])), []);
@@ -54,13 +69,14 @@ export function UserPropertyComparePage() {
     [recommendations]
   );
   const hasRecommendationResults = recommendations.length > 0;
+
   const visibleProperties = useMemo<DisplayProperty[]>(() => {
     const merged: DisplayProperty[] = hasRecommendationResults
       ? recommendationResults
-          .map((recommendation, index) => {
+          .map<DisplayProperty | null>((recommendation, index) => {
             const property = propertyById.get(recommendationId(recommendation));
             if (!property) return null;
-            const mergedProperty: DisplayProperty = {
+            return {
               ...property,
               rank: recommendation.rank ?? index + 1,
               fit: recommendation.score,
@@ -69,9 +85,8 @@ export function UserPropertyComparePage() {
               recommendationReasons: recommendation.reasons?.length ? recommendation.reasons : fallbackReasons(property),
               imageUrl: getPropertyImageUrl(property),
             };
-            return mergedProperty;
           })
-          .filter((property): property is DisplayProperty => Boolean(property))
+          .filter((property): property is DisplayProperty => property !== null)
       : properties.slice(0, 30).map((property) => ({ ...property, imageUrl: getPropertyImageUrl(property) }));
 
     return merged
@@ -80,6 +95,7 @@ export function UserPropertyComparePage() {
       .filter((property) => maxRent === '' || property.rentAmount <= maxRent || property.dealType === '매매')
       .filter((property) => !parkingOnly || property.parkingAvailable)
       .filter((property) => propertyType === '전체' || property.type === propertyType)
+      .filter((property) => matchesAreaRange(property, areaRange))
       .sort((a, b) => {
         if (sortKey === 'rentAsc') return a.rentAmount - b.rentAmount;
         if (sortKey === 'depositAsc') return a.depositAmount - b.depositAmount;
@@ -89,7 +105,7 @@ export function UserPropertyComparePage() {
           ? (a.recommendation?.rank ?? 9999) - (b.recommendation?.rank ?? 9999)
           : b.fit - a.fit;
       });
-  }, [dealType, grade, hasRecommendationResults, maxRent, parkingOnly, propertyById, propertyType, recommendationResults, sortKey]);
+  }, [areaRange, dealType, grade, hasRecommendationResults, maxRent, parkingOnly, propertyById, propertyType, recommendationResults, sortKey]);
 
   const selectedProperty = selectedListing && visibleProperties.some((item) => item.id === selectedListing.id)
     ? visibleProperties.find((item) => item.id === selectedListing.id)
@@ -108,6 +124,7 @@ export function UserPropertyComparePage() {
     setMaxRent('');
     setParkingOnly(false);
     setPropertyType('전체');
+    setAreaRange('전체');
   }
 
   if (!selectedProperty) {
@@ -115,7 +132,7 @@ export function UserPropertyComparePage() {
       <section className="page">
         <div className="page-title-row compact-title">
           <div>
-            <h1>춘천 상가 매물</h1>
+            <h1>추천 매물 비교</h1>
             <p>표시할 매물 데이터가 없습니다.</p>
           </div>
           <Link className="secondary-btn" to="/user/input">조건 입력으로 돌아가기</Link>
@@ -130,10 +147,10 @@ export function UserPropertyComparePage() {
     <section className="page">
       <div className="page-title-row compact-title">
         <div>
-          <h1>조건 기반 추천 매물 비교</h1>
+          <h1>추천 매물 비교</h1>
           <p>
-            CSV 가상데이터 {propertySummary.total}건 중 {hasRecommendationResults ? '추천 엔진이 평가한 공실 후보' : '조건에 맞는 후보'} {visibleProperties.length}건을 비교합니다.
-            입력 조건과 매물 데이터를 바탕으로 산출한 입지 적합도 점수와 추천 이유를 함께 표시합니다.
+            입력한 창업 조건을 기준으로 추천 매물을 점수화하고 월세, 면적, 입지 조건을 비교합니다.
+            현재 {visibleProperties.length}건의 후보를 확인할 수 있습니다.
           </p>
         </div>
       </div>
@@ -170,6 +187,13 @@ export function UserPropertyComparePage() {
         <label>매물유형
           <select value={propertyType} onChange={(event) => setPropertyType(event.target.value)}>
             {propertyTypes.map((type) => <option key={type}>{type}</option>)}
+          </select>
+        </label>
+        <label>면적
+          <select value={areaRange} onChange={(event) => setAreaRange(event.target.value as AreaRangeKey)}>
+            {(Object.keys(areaRangeLabels) as AreaRangeKey[]).map((key) => (
+              <option value={key} key={key}>{areaRangeLabels[key]}</option>
+            ))}
           </select>
         </label>
         <button className={parkingOnly ? 'active-filter' : ''} type="button" onClick={() => setParkingOnly((value) => !value)}>
@@ -209,54 +233,6 @@ export function UserPropertyComparePage() {
             if (property) selectProperty(property, index);
           }}
         />
-
-        <aside className="selected-card">
-          <h3>선택 매물 요약</h3>
-          <strong>
-            <span className={`rank-badge ${selectedProperty.color}`}>{selectedProperty.rank}</span>
-            {selectedProperty.name}
-          </strong>
-          <p>{selectedProperty.location}</p>
-          <img
-            className="selected-property-image"
-            src={selectedProperty.imageUrl ?? PROPERTY_IMAGE_PLACEHOLDER}
-            alt={`${selectedProperty.name} 건물 사진`}
-            onError={(event) => {
-              event.currentTarget.src = PROPERTY_IMAGE_PLACEHOLDER;
-            }}
-          />
-          <label>입지 적합도 <b>{selectedProperty.fit}점</b></label>
-          <div className="progress"><span style={{ width: `${selectedProperty.fit}%` }} /></div>
-          {selectedProperty.recommendation?.scores && (
-            <div className="selected-score-grid">
-              <span>조건 <b>{selectedProperty.recommendation.scores.conditionScore}</b></span>
-              <span>유동 <b>{selectedProperty.recommendation.scores.trafficScore}</b></span>
-              <span>타깃 <b>{selectedProperty.recommendation.scores.targetScore}</b></span>
-              <span>경쟁 <b>{selectedProperty.recommendation.scores.competitionScore}</b></span>
-              <span>임대 <b>{selectedProperty.recommendation.scores.rentScore}</b></span>
-            </div>
-          )}
-          <h4>핵심 정보</h4>
-          <ul>
-            <li>{selectedProperty.dealType} · {selectedProperty.type} · {selectedProperty.status}</li>
-            <li>상권등급 {selectedProperty.grade}, 전용면적 {selectedProperty.size}</li>
-            <li>권리금 {selectedProperty.premium}, 주차 {selectedProperty.parking}, 엘리베이터 {selectedProperty.elevator}</li>
-            {selectedProperty.recommendationReasons?.length
-              ? selectedProperty.recommendationReasons.slice(0, 3).map((reason) => <li key={reason}>{reason}</li>)
-              : <li>추천 업종: {selectedProperty.industry}</li>}
-          </ul>
-          {selectedProperty.recommendation?.marketAnalysis && (
-            <button className="secondary-wide" type="button" onClick={() => setAnalysisProperty(selectedProperty)}>
-              상세 분석 보기
-            </button>
-          )}
-          <button className="primary-wide" type="button" onClick={() => navigate('/user/simulator')}>
-            수익성 시뮬레이션
-          </button>
-          <button className="secondary-wide" type="button" onClick={() => navigate('/user/report')}>
-            AI 리포트 보기
-          </button>
-        </aside>
       </div>
 
       <PropertyRecommendationModal

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Info, Save, Star, X } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChartCard } from '../ChartCard';
 import { calculateBep, type BepPayload, type BepResult } from '../../services/api';
 import { useSpotFit } from '../../context/SpotFitContext';
+import { SIMULATION_SELECTED_PROPERTY_KEY } from './PropertyRecommendationModal';
 
 type SimForm = {
   rent: number;
@@ -20,6 +21,26 @@ type SimForm = {
 };
 
 type ScenarioKey = 'conservative' | 'standard' | 'optimistic';
+
+type SimulationSelectedProperty = {
+  id?: string;
+  name?: string;
+  title?: string;
+  address?: string;
+  monthlyRent?: number | string;
+  rent?: number | string;
+  deposit?: number | string;
+  maintenanceFee?: number | string;
+  managementFee?: number | string;
+  premium?: number | string;
+  area?: number | string;
+  size?: string;
+  floor?: number | string;
+  dealType?: string;
+  businessTypeRecommendation?: string;
+  score?: number;
+  recommendationScore?: number;
+};
 
 const defaultForm: SimForm = {
   rent: 120,
@@ -45,25 +66,22 @@ const scenarioInfo: Record<ScenarioKey, { title: string; lines: string[] }> = {
   conservative: {
     title: '보수 시나리오 기준',
     lines: [
-      '기준 입력값보다 낮은 수요를 가정합니다.',
-      '일평균 예상 고객 수의 70%를 적용해 계산합니다.',
-      '매출이 기대보다 낮을 때의 수익 안정성을 확인하기 위한 시나리오입니다.',
+      '기준 고객 수의 70%만 확보하는 상황을 가정합니다.',
+      '수요가 예상보다 낮을 때의 수익 안정성을 확인하기 위한 시나리오입니다.',
     ],
   },
   standard: {
     title: '기준 시나리오 기준',
     lines: [
-      '사용자가 입력한 값을 그대로 적용합니다.',
-      '객단가, 일평균 예상 고객 수, 월 영업일 수를 바탕으로 월 예상매출을 계산합니다.',
+      '사용자가 입력한 객단가, 일평균 고객 수, 월 영업일 수를 그대로 적용합니다.',
       '가장 기본이 되는 수익성 판단 기준입니다.',
     ],
   },
   optimistic: {
     title: '낙관 시나리오 기준',
     lines: [
-      '기준 입력값보다 높은 수요를 가정합니다.',
-      '일평균 예상 고객 수의 130%를 적용해 계산합니다.',
-      '홍보 효과, 입지 강점, 유동인구 증가 등 긍정적 상황을 반영한 시나리오입니다.',
+      '기준 고객 수의 130%를 확보하는 상황을 가정합니다.',
+      '입지 강점, 홍보 효과, 유동인구 증가 등 긍정적 상황을 반영합니다.',
     ],
   },
 };
@@ -76,12 +94,73 @@ function numberOrZero(value: string) {
   return value === '' ? 0 : Number(value);
 }
 
+function toSafeNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const cleaned = value.replace(/만원|원|평|,/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned === '매매') {
+    return null;
+  }
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function readStoredSelectedProperty(): SimulationSelectedProperty | null {
+  try {
+    const raw = window.localStorage.getItem(SIMULATION_SELECTED_PROPERTY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SimulationSelectedProperty;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function getStateSelectedProperty(state: unknown): SimulationSelectedProperty | null {
+  if (!state || typeof state !== 'object') return null;
+  const selectedProperty = (state as { selectedProperty?: unknown }).selectedProperty;
+  return selectedProperty && typeof selectedProperty === 'object'
+    ? selectedProperty as SimulationSelectedProperty
+    : null;
+}
+
+function applySelectedPropertyToForm(form: SimForm, property: SimulationSelectedProperty | null): SimForm {
+  if (!property) return form;
+  const rent = toSafeNumber(property.monthlyRent ?? property.rent);
+  const maintenanceFee = toSafeNumber(property.maintenanceFee ?? property.managementFee);
+  const deposit = toSafeNumber(property.deposit);
+  const premium = toSafeNumber(property.premium);
+
+  return {
+    ...form,
+    rent: rent && rent > 0 ? rent : form.rent,
+    maintenanceFee: maintenanceFee !== null ? maintenanceFee : form.maintenanceFee,
+    deposit: deposit && deposit > 0 ? deposit : form.deposit,
+    premium: premium !== null ? premium : form.premium,
+  };
+}
+
 function formatManwon(value: number) {
   return `${wonToManwon(value).toLocaleString()}만원`;
 }
 
+function formatRentInfo(value: unknown, fallback = '기본값') {
+  const parsed = toSafeNumber(value);
+  return parsed !== null ? `${parsed.toLocaleString('ko-KR')}만원` : fallback;
+}
+
+function formatAreaInfo(property: SimulationSelectedProperty) {
+  const area = toSafeNumber(property.area ?? property.size);
+  return area !== null ? `${area.toLocaleString('ko-KR')}평` : property.size ?? '면적 정보 없음';
+}
+
 export function ProfitSimulator() {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     selectedListing,
     bepResult,
@@ -93,16 +172,31 @@ export function ProfitSimulator() {
     bepError,
     setBepError,
   } = useSpotFit();
-  const [form, setForm] = useState<SimForm>(() => ({
-    ...defaultForm,
-    rent: selectedListing?.rentAmount || defaultForm.rent,
-    maintenanceFee: selectedListing?.maintenanceFeeAmount || defaultForm.maintenanceFee,
-    deposit: selectedListing?.depositAmount || defaultForm.deposit,
-    premium: selectedListing?.premiumAmount || defaultForm.premium,
-  }));
+  const selectedPropertyFromRoute = useMemo(
+    () => getStateSelectedProperty(location.state) ?? readStoredSelectedProperty(),
+    [location.state]
+  );
+  const [form, setForm] = useState<SimForm>(() => {
+    if (selectedPropertyFromRoute) {
+      return applySelectedPropertyToForm(defaultForm, selectedPropertyFromRoute);
+    }
+    return {
+      ...defaultForm,
+      rent: selectedListing?.rentAmount || defaultForm.rent,
+      maintenanceFee: selectedListing?.maintenanceFeeAmount || defaultForm.maintenanceFee,
+      deposit: selectedListing?.depositAmount || defaultForm.deposit,
+      premium: selectedListing?.premiumAmount ?? defaultForm.premium,
+    };
+  });
   const [openInfo, setOpenInfo] = useState<ScenarioKey | null>(null);
 
   useEffect(() => {
+    if (!selectedPropertyFromRoute) return;
+    setForm((current) => applySelectedPropertyToForm(current, selectedPropertyFromRoute));
+  }, [selectedPropertyFromRoute]);
+
+  useEffect(() => {
+    if (selectedPropertyFromRoute) return;
     if (!selectedListing) return;
     setForm((current) => ({
       ...current,
@@ -111,7 +205,7 @@ export function ProfitSimulator() {
       deposit: selectedListing.depositAmount,
       premium: selectedListing.premiumAmount,
     }));
-  }, [selectedListing]);
+  }, [selectedListing, selectedPropertyFromRoute]);
 
   const basePayload = useMemo<BepPayload>(() => ({
     rent: form.rent,
@@ -166,15 +260,37 @@ export function ProfitSimulator() {
     <section className="page sim-page">
       <div className="sim-hero">
         <div>
-          <span className="pill"><Star size={17} /> 공식 기반 BEP 계산</span>
-          <h1>손익분기점과 수익성 시뮬레이션</h1>
+          <span className="pill"><Star size={17} /> 제공값 기반 BEP 계산</span>
+          <h1>수익성 시뮬레이션</h1>
           <p>
-            {selectedListing
-              ? `${selectedListing.name}의 임대 조건을 기본값으로 불러왔습니다.`
-              : '선택된 매물이 없으면 기본값으로 계산합니다. 매물 비교 화면에서 매물을 선택하면 비용이 자동 반영됩니다.'}
+            {selectedPropertyFromRoute
+              ? '선택 매물 기준으로 수익성을 계산합니다.'
+              : selectedListing
+                ? `${selectedListing.name}의 임대 조건을 기본값으로 불러왔습니다.`
+              : '선택한 매물이 없으면 기본값으로 계산합니다. 매물 비교 화면에서 매물을 선택하면 임대 조건이 자동 반영됩니다.'}
+            {' '}객단가, 예상 고객 수, 영업일 수를 바탕으로 월 예상매출과 손익분기점을 계산합니다.
           </p>
         </div>
       </div>
+
+      {selectedPropertyFromRoute ? (
+        <div className="simulation-selected-property">
+          <span>선택 매물</span>
+          <strong>{selectedPropertyFromRoute.name ?? selectedPropertyFromRoute.title ?? '선택한 매물'}</strong>
+          <p>{selectedPropertyFromRoute.address ?? '주소 정보 없음'}</p>
+          <small>
+            월세 {formatRentInfo(selectedPropertyFromRoute.monthlyRent ?? selectedPropertyFromRoute.rent)}
+            {' · '}보증금 {formatRentInfo(selectedPropertyFromRoute.deposit)}
+            {' · '}{formatAreaInfo(selectedPropertyFromRoute)}
+            {' · '}{selectedPropertyFromRoute.floor ?? '층수 정보 없음'}
+          </small>
+        </div>
+      ) : (
+        <div className="simulation-selected-property muted">
+          <span>선택 매물</span>
+          <strong>매물을 선택하면 임대 조건이 자동으로 반영됩니다.</strong>
+        </div>
+      )}
 
       <div className="sim-layout">
         <div>
@@ -187,8 +303,8 @@ export function ProfitSimulator() {
             <NumberField label="인건비" value={form.laborCost} unit="만원" onChange={(value) => setForm((current) => ({ ...current, laborCost: value }))} />
             <NumberField label="재료비율" value={form.materialCostRate} unit="%" onChange={(value) => setForm((current) => ({ ...current, materialCostRate: value }))} />
             <NumberField label="객단가" value={form.avgPrice} unit="원" onChange={(value) => setForm((current) => ({ ...current, avgPrice: value }))} />
-            <NumberField label="일 방문객" value={form.expectedCustomersPerDay} unit="명" onChange={(value) => setForm((current) => ({ ...current, expectedCustomersPerDay: value }))} />
-            <NumberField label="영업일" value={form.openDays} unit="일" onChange={(value) => setForm((current) => ({ ...current, openDays: value }))} />
+            <NumberField label="일평균 예상 고객 수" value={form.expectedCustomersPerDay} unit="명" onChange={(value) => setForm((current) => ({ ...current, expectedCustomersPerDay: value }))} />
+            <NumberField label="월 영업일 수" value={form.openDays} unit="일" onChange={(value) => setForm((current) => ({ ...current, openDays: value }))} />
             <NumberField label="기타 고정비" value={form.otherFixedCost} unit="만원" onChange={(value) => setForm((current) => ({ ...current, otherFixedCost: value }))} />
             {bepError && <p className="api-error full-span">{bepError}</p>}
             <button className="primary-wide full-span" type="button" onClick={handleCalculate} disabled={isBepLoading}>
@@ -237,11 +353,15 @@ export function ProfitSimulator() {
             </div>
           )}
 
+          <p className="footnote">
+            * BEP 일 방문객은 입력한 객단가, 재료비율, 고정비를 기준으로 손익분기점에 도달하기 위해 필요한 일평균 방문객 수입니다.
+          </p>
+
           <div className="button-row">
             <button className="save-btn" type="button" onClick={() => navigate('/user/report')}>
-              <Save size={22} /> AI 리포트 생성
+              <Save size={22} /> AI 입지 리포트 생성
             </button>
-            <Link className="secondary-btn" to="/user/properties">매물 비교로 돌아가기</Link>
+            <Link className="secondary-btn" to="/user/properties">추천 매물 비교로 이동</Link>
           </div>
         </div>
       </div>
@@ -291,7 +411,7 @@ function ScenarioCard({
             </button>
             <strong>{info.title}</strong>
             {info.lines.map((line) => <p key={line}>{line}</p>)}
-            <small>월 예상매출은 매물 자체의 고정 정보가 아니라 사용자가 입력한 객단가, 예상 고객 수, 영업일 수를 기반으로 계산한 값입니다.</small>
+            <small>월 예상매출은 매물 자체 정보가 아니라 사용자가 입력한 객단가, 예상 고객 수, 영업일 수를 기반으로 계산한 값입니다.</small>
           </div>
         )}
       </div>

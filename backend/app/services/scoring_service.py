@@ -35,20 +35,41 @@ class ScoringService:
     area: float,
     floor: int | None,
     max_traffic: int,
+    min_area: float | None = None,
+    max_area: float | None = None,
   ) -> ScoreBreakdown:
     return ScoreBreakdown(
-      condition_score=self._condition_score(store, budget, area, floor),
+      condition_score=self._condition_score(store, budget, area, floor, min_area, max_area),
       traffic_score=self._traffic_score(market.total_visitors, max_traffic, market.competitor_count),
       target_score=self._target_score(market),
       competition_score=self._competition_score(market.competitor_count),
       rent_score=self._rent_score(store, budget),
     )
 
-  def _condition_score(self, store: VacantStore, budget: float, area: float, floor: int | None) -> int:
+  def _condition_score(
+    self,
+    store: VacantStore,
+    budget: float,
+    area: float,
+    floor: int | None,
+    min_area: float | None = None,
+    max_area: float | None = None,
+  ) -> int:
     initial_cost = store.deposit + store.premium + store.rent
     budget_points = 12 if initial_cost <= budget else max(0, round(12 * (budget / max(initial_cost, 1))))
 
-    if area <= 0:
+    if min_area is not None or max_area is not None:
+      lower = min_area if min_area is not None else 0
+      upper = max_area if max_area is not None else float("inf")
+      if lower <= store.area <= upper:
+        area_points = 10
+      elif store.area < lower:
+        area_gap_ratio = (lower - store.area) / max(lower, 1)
+        area_points = round(max(0, 10 * (1 - area_gap_ratio)))
+      else:
+        area_gap_ratio = (store.area - upper) / max(upper, 1)
+        area_points = round(max(0, 10 * (1 - area_gap_ratio)))
+    elif area <= 0:
       area_points = 6
     else:
       area_gap_ratio = abs(store.area - area) / max(area, 1)

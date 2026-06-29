@@ -61,6 +61,8 @@ def recommend_startup_locations(
   target: str,
   area: float,
   floor: int | None = None,
+  minArea: float | None = None,
+  maxArea: float | None = None,
 ) -> list[LocationRecommendationResult]:
   return RecommendationService().recommend(
     industry=industry,
@@ -68,4 +70,6 @@ def recommend_startup_locations(
     target=target,
     area=area,
     floor=floor,
+    min_area=minArea,
+    max_area=maxArea,
   )

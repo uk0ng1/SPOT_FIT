@@ -3,7 +3,6 @@ import {
   Building2,
   Check,
   Coffee,
-  Info,
   LocateFixed,
   MoreHorizontal,
   RefreshCw,
@@ -27,19 +26,39 @@ type BusinessOption = {
 };
 
 const businessOptions: BusinessOption[] = [
-  { label: '카페', icon: Coffee, description: '1층, 코너, 중소형 면적 우선' },
-  { label: '음식점', icon: Store, description: '면적과 주차 조건을 함께 검토' },
-  { label: '미용', icon: Scissors, description: '중소형 면적과 임대료 효율 중심' },
-  { label: '편의점/소매', icon: ShoppingBag, description: '접근성과 상권등급 중심' },
-  { label: '기타', icon: MoreHorizontal, description: '기본 조건 균형 평가' },
+  { label: '카페', icon: Coffee, description: '유동인구와 접근성이 중요한 업종' },
+  { label: '음식점', icon: Store, description: '면적, 주차, 주변 상권을 함께 고려' },
+  { label: '미용', icon: Scissors, description: '주거지 접근성과 고정 고객 확보가 중요' },
+  { label: '편의점/소매', icon: ShoppingBag, description: '접근성, 유동인구, 생활 수요 중심' },
+  { label: '기타', icon: MoreHorizontal, description: '입지 조건을 종합적으로 평가' },
 ];
 
-const targetAgeOptions = ['10대', '20대', '30대', '40대', '50대 이상', '전 연령'];
+const targetAgeOptions = ['10대', '20대', '30대', '40대', '50대 이상', '가족단위'];
 const floorOptions = ['1층', '2층', '3층 이상', '지하'];
 const operationOptions = ['1인 운영', '직원 1명', '직원 2~3명', '직원 4명 이상'];
 const priorityOptions = ['낮은 월세', '높은 유동인구', '주차 가능', '넓은 면적', '상권등급', '낮은 초기비용', '접근성', '권리금 없음'];
-
 const defaultPriorityFactors = ['낮은 월세', '주차 가능'];
+
+function getAreaRange(storeSize: number) {
+  if (storeSize <= 30) {
+    return {
+      minArea: Math.max(5, storeSize - 10),
+      maxArea: storeSize + 10,
+    };
+  }
+
+  if (storeSize <= 100) {
+    return {
+      minArea: Math.max(5, storeSize - 20),
+      maxArea: storeSize + 20,
+    };
+  }
+
+  return {
+    minArea: Math.max(5, storeSize - 40),
+    maxArea: Math.min(220, storeSize + 40),
+  };
+}
 
 export function UserConditionInputPage() {
   const navigate = useNavigate();
@@ -57,11 +76,9 @@ export function UserConditionInputPage() {
 
   const selectedBusiness = businessOptions.find((option) => option.label === businessType) ?? businessOptions[0];
   const SelectedBusinessIcon = selectedBusiness.icon;
-  const minArea = Math.max(5, storeSize - 10);
-  const maxArea = storeSize + 10;
+  const { minArea, maxArea } = getAreaRange(storeSize);
   const numericRent = budgetRent === '' ? undefined : budgetRent;
   const numericDeposit = budgetDeposit === '' ? undefined : budgetDeposit;
-  const parkingRequired = needParking || priorityFactors.includes('주차 가능');
 
   function togglePriorityFactor(factor: string) {
     const nextFactors = priorityFactors.includes(factor)
@@ -73,7 +90,7 @@ export function UserConditionInputPage() {
     });
   }
 
-function resetConditions() {
+  function resetConditions() {
     setStartupConditions({
       businessType: '카페',
       targetAge: '20대',
@@ -90,30 +107,32 @@ function resetConditions() {
     setRecommendError('');
   }
 
-function parseFloorOption(value: string) {
-  if (value.includes('지하')) return -1;
-  if (value.includes('2')) return 2;
-  if (value.includes('3')) return 3;
-  return 1;
-}
+  function parseFloorOption(value: string) {
+    if (value.includes('지하')) return -1;
+    if (value.includes('2')) return 2;
+    if (value.includes('3')) return 3;
+    return 1;
+  }
 
-function formatFloor(value: number) {
-  if (value < 0) return '지하';
-  if (value >= 3) return '3층 이상';
-  return `${value}층`;
-}
+  function formatFloor(value: number) {
+    if (value < 0) return '지하';
+    if (value >= 3) return '3층 이상';
+    return `${value}층`;
+  }
 
   async function handleRecommend() {
     setIsRecommendLoading(true);
     setRecommendError('');
     try {
       const startupBudget = (numericDeposit ?? 0) + ((numericRent ?? 0) * 12);
-      const target = targetAge === '전 연령' ? targetAge : `${targetAge}여성`;
+      const target = targetAge === '가족단위' ? targetAge : `${targetAge}여성`;
       const results = await recommendStartupLocations({
         industry: businessType,
         budget: startupBudget || 7000,
         target,
         area: storeSize,
+        minArea,
+        maxArea,
         floor: preferredFloor,
       });
       setRecommendations(results);
@@ -130,8 +149,9 @@ function formatFloor(value: number) {
   return (
     <section className="page condition-page">
       <div className="condition-intro">
-        <h1>창업 조건 입력</h1>
-        <p>업종, 예산, 운영 조건을 선택하면 프론트의 춘천 상가 매물 데이터를 백엔드 계산 서버로 보내 추천 점수를 산정합니다.</p>
+        <span className="pill"><Sparkles size={17} /> 입력 조건 기반 추천</span>
+        <h1>입지 조건 입력</h1>
+        <p>희망 업종, 예산, 매장 면적, 운영 조건을 입력하면 추천 가능한 상가 매물의 입지 적합도를 분석합니다.</p>
       </div>
 
       <div className="condition-card">
@@ -182,9 +202,9 @@ function formatFloor(value: number) {
           </div>
 
           <SummaryField label="희망 지역" value="춘천시" icon={LocateFixed} />
-          <ButtonSegment label="타깃 연령대" options={targetAgeOptions} value={targetAge} onChange={(value) => setStartupConditions({ targetAge: value })} />
+          <ButtonSegment label="주요 고객층" options={targetAgeOptions} value={targetAge} onChange={(value) => setStartupConditions({ targetAge: value })} />
           <ButtonSegment
-            label="선호 층수"
+            label="희망 층수"
             options={floorOptions}
             value={formatFloor(preferredFloor)}
             onChange={(value) => setStartupConditions({ preferredFloor: parseFloorOption(value) })}
@@ -194,34 +214,35 @@ function formatFloor(value: number) {
         <div className="divider" />
 
         <div className="form-column">
-          <ButtonSegment label="운영 형태" options={operationOptions} value={operationType} onChange={(value) => setStartupConditions({ operationType: value })} wide />
+          <ButtonSegment label="운영 인원" options={operationOptions} value={operationType} onChange={(value) => setStartupConditions({ operationType: value })} wide />
 
           <div className="range-field">
             <label className="field-label" htmlFor="store-size">
-              희망 매장 규모 <Info size={16} /><span>{storeSize}평</span>
+              희망 매장 면적 <span>{storeSize}평</span>
             </label>
             <input
               id="store-size"
               className="store-size-slider"
               type="range"
               min={5}
-              max={80}
-              step={1}
+              max={180}
+              step={5}
               value={storeSize}
               onChange={(event) => {
                 const nextSize = Number(event.target.value);
+                const nextRange = getAreaRange(nextSize);
                 setStartupConditions({
                   storeSize: nextSize,
-                  minArea: Math.max(5, nextSize - 10),
-                  maxArea: nextSize + 10,
+                  minArea: nextRange.minArea,
+                  maxArea: nextRange.maxArea,
                 });
               }}
             />
-            <div className="range-labels"><span>5평</span><span>20평</span><span>40평</span><span>60평</span><span>80평</span></div>
+            <div className="range-labels"><span>5평</span><span>30평</span><span>60평</span><span>100평</span><span>150평</span><span>180평</span></div>
           </div>
 
           <div className="priority-field">
-            <div className="field-label">우선 고려 요소 <Info size={16} /></div>
+            <div className="field-label">입지 우선 조건</div>
             <div className="chip-grid priority-grid">
               {priorityOptions.map((factor, index) => {
                 const selected = priorityFactors.includes(factor);
@@ -245,26 +266,23 @@ function formatFloor(value: number) {
 
       <div className="condition-bottom">
         <div className="cost-card">
-          <h3>선택 조건 요약 <span>(실시간 state 반영)</span></h3>
+          <h3>입력 조건 요약</h3>
+          <p>입력한 조건은 추천 점수 산정과 매물 비교 기준에 반영됩니다.</p>
           <div className="condition-summary-grid">
             <Metric label="희망 업종" value={businessType} />
-            <Metric label="타깃 연령대" value={targetAge} />
-            <Metric label="운영 형태" value={operationType} />
-            <Metric label="희망 규모" value={`${storeSize}평`} highlight />
+            <Metric label="주요 고객층" value={targetAge} />
+            <Metric label="운영 인원" value={operationType} />
+            <Metric label="희망 면적" value={`${storeSize}평`} highlight />
           </div>
-          <p>
-            추천 API에는 월세 {numericRent ?? '미입력'}만원, 보증금 {numericDeposit ?? '미입력'}만원,
-            면적 {minArea}~{maxArea}평, 주차 필요 {parkingRequired ? '예' : '아니오'} 값이 전달됩니다.
-          </p>
-          <p>우선 고려 요소: {priorityFactors.length ? priorityFactors.join(', ') : '선택 없음'}</p>
+          <p>입지 우선 조건: {priorityFactors.length ? priorityFactors.join(', ') : '선택 없음'}</p>
         </div>
 
         <div className="preview-reason-card">
           <div>
             <h3>추천 미리보기</h3>
-            <p><span className="icon-dot mint"><SelectedBusinessIcon size={19} /></span>{businessType} 업종 기준으로 후보 매물 {Math.min(properties.length, 30)}건을 평가합니다.</p>
-            <p><span className="icon-dot violet"><Target size={19} /></span>예산과 {storeSize}평 전후 면적 조건을 추천 점수에 반영합니다.</p>
-            <p><span className="icon-dot blue"><Building2 size={19} /></span>{operationType}, {targetAge} 타깃 조건을 화면 요약에 반영했습니다.</p>
+            <p><span className="icon-dot mint"><SelectedBusinessIcon size={19} /></span>선택한 업종과 예산 조건을 기준으로 매물 후보를 선별합니다.</p>
+            <p><span className="icon-dot violet"><Target size={19} /></span>월세, 면적, 층수, 유동인구 등 조건을 추천 점수에 반영합니다.</p>
+            <p><span className="icon-dot blue"><Building2 size={19} /></span>추천 결과는 매물 비교와 AI 리포트에서 이어서 확인할 수 있습니다.</p>
           </div>
           <MapMockup compact markersOnly />
         </div>
@@ -272,9 +290,9 @@ function formatFloor(value: number) {
 
       <div className="button-row page-actions">
         <button className="primary-btn" type="button" onClick={handleRecommend} disabled={isRecommendLoading}>
-          {isRecommendLoading ? '추천 계산 중...' : '조건 기반 추천 보기'} <ArrowRight size={24} />
+          {isRecommendLoading ? '추천 계산 중...' : '추천 매물 확인하기'} <ArrowRight size={24} />
         </button>
-        <button className="secondary-btn" type="button" onClick={resetConditions}><RefreshCw size={20} /> 초기화</button>
+        <button className="secondary-btn" type="button" onClick={resetConditions}><RefreshCw size={20} /> 입력값 초기화</button>
       </div>
     </section>
   );
@@ -283,7 +301,7 @@ function formatFloor(value: number) {
 function SummaryField({ label, value, icon: Icon }: { label: string; value: string; icon: LucideIcon }) {
   return (
     <label className="select-field">
-      <span>{label} <Info size={15} /></span>
+      <span>{label}</span>
       <button type="button"><Icon size={20} />{value}</button>
     </label>
   );
@@ -304,7 +322,7 @@ function ButtonSegment({
 }) {
   return (
     <div className="segment-field">
-      <span>{label} <Info size={15} /></span>
+      <span>{label}</span>
       <div className={wide ? 'segment wide' : 'segment'}>
         {options.map((option) => (
           <button type="button" className={option === value ? 'active' : ''} key={option} onClick={() => onChange(option)}>

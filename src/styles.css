@@ -203,9 +203,12 @@ em { color: #2563eb; font-style: normal; }
 .rank-score.mint { color: #0ca9a4; } .rank-score.violet { color: #7655ee; }
 .rank-panel .ghost-wide { margin-top: 20px; }
 .rank-panel .primary-wide { width: 220px; float: right; margin-top: 26px; }
-.ai-summary { display: grid; grid-template-columns: 58px 150px 1fr; align-items: center; gap: 18px; padding: 23px; background: white; border: 1px solid #dfe7f3; border-radius: 8px; box-shadow: 0 10px 26px rgba(36,74,130,.08); }
-.ai-summary h3 { font-size: 22px; font-weight: 950; }
-.ai-summary p { color: #42526f; font-size: 18px; }
+.ai-summary { display: grid; grid-template-columns: 58px 150px 1fr; align-items: start; gap: 18px; padding: 23px; background: white; border: 1px solid #dfe7f3; border-radius: 8px; box-shadow: 0 10px 26px rgba(36,74,130,.08); }
+.ai-summary h3 { font-size: 22px; font-weight: 950; align-self: center; }
+.ai-summary .icon-tile { align-self: center; }
+.ai-summary p { grid-column: 3; color: #42526f; font-size: 18px; line-height: 1.6; white-space: pre-line; }
+.ai-summary-note { grid-column: 1 / -1; color: #708099; font-size: 15px; white-space: normal; padding-top: 4px; border-top: 1px dashed #e2e8f0; }
+.ai-summary-action { grid-column: 1 / -1; justify-self: start; }
 
 .compact-title { margin-bottom: 18px; }
 .filter-bar { margin-bottom: 20px; padding: 20px 24px; border: 1px solid #dfe7f3; border-radius: 8px; background: white; box-shadow: 0 10px 28px rgba(36,74,130,.07); justify-content: flex-start; }
@@ -232,7 +235,7 @@ em { color: #2563eb; font-style: normal; }
 }
 .interactive-filter-bar input { width: 104px; }
 .interactive-filter-bar button.active-filter { color: #fff; border-color: #2563eb; background: #2563eb; }
-.compare-layout { display: grid; grid-template-columns: 315px 1fr 280px; gap: 18px; }
+.compare-layout { display: grid; grid-template-columns: 315px minmax(0, 1fr); gap: 18px; }
 .map-list-card, .selected-card { padding: 20px; }
 .map-list-card h3, .selected-card h3 { font-size: 19px; font-weight: 950; margin-bottom: 14px; }
 .side-property { display: grid; grid-template-columns: 35px 1fr auto; gap: 12px; align-items: center; width: 100%; padding: 14px 10px; border-bottom: 1px solid #e5edf7; text-align: left; }
@@ -476,6 +479,50 @@ em { color: #2563eb; font-style: normal; }
   color: #64748b;
   font-size: 13px;
   font-weight: 750;
+}
+.property-modal-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 22px;
+  border-top: 1px solid #e5edf7;
+  background: rgba(255,255,255,.96);
+  backdrop-filter: blur(10px);
+}
+.property-modal-actions .primary-wide,
+.property-modal-actions .secondary-wide {
+  width: auto;
+  min-width: 180px;
+  margin-top: 0;
+}
+.simulation-selected-property {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 760px);
+  margin: -16px 0 24px;
+  padding: 15px 18px;
+  border: 1px solid #dfe7f3;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+.simulation-selected-property span {
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 950;
+}
+.simulation-selected-property strong {
+  color: #13233a;
+  font-size: 17px;
+  font-weight: 950;
+}
+.simulation-selected-property p,
+.simulation-selected-property small {
+  color: #64748b;
+}
+.simulation-selected-property.muted {
+  background: #fff;
 }
 .analysis-modal {
   width: min(760px, 100%);
@@ -729,21 +776,6 @@ a { color: inherit; text-decoration: none; }
   background: #2563eb;
   border-radius: 3px 3px 0 0;
 }
-.mode-switch {
-  flex: 0 0 auto;
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 16px;
-  border: 1px solid #d6dfec;
-  border-radius: 8px;
-  color: #334155;
-  background: #fff;
-  font-weight: 850;
-  white-space: nowrap;
-}
-
 .page {
   width: min(1200px, calc(100% - 64px));
   padding: 38px 0 54px;
@@ -1057,13 +1089,6 @@ a { color: inherit; text-decoration: none; }
     order: 3;
     overflow-x: auto;
   }
-  .mode-switch {
-    position: absolute;
-    right: 16px;
-    top: 12px;
-    min-height: 36px;
-    padding: 0 12px;
-  }
   .page,
   .landing {
     width: calc(100% - 28px);
@@ -1151,6 +1176,15 @@ a { color: inherit; text-decoration: none; }
   }
   .property-modal-content {
     padding: 18px;
+  }
+  .property-modal-actions {
+    position: static;
+    flex-direction: column-reverse;
+    padding: 14px 18px 18px;
+  }
+  .property-modal-actions .primary-wide,
+  .property-modal-actions .secondary-wide {
+    width: 100%;
   }
   .modal-score-row strong {
     font-size: 40px;

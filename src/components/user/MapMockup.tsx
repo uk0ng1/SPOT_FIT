@@ -3,7 +3,7 @@ import { MapPin, Minus, Plus } from 'lucide-react';
 const regions = [
   {
     rank: 1,
-    name: '퇴계동',
+    name: '효자동',
     color: 'blue',
     x: 33,
     y: 38,
@@ -19,7 +19,7 @@ const regions = [
   },
   {
     rank: 3,
-    name: '강남동',
+    name: '명동권',
     color: 'violet',
     x: 73,
     y: 64,
@@ -42,7 +42,7 @@ export function MapMockup({ compact = false, markersOnly = false }: MapMockupPro
       <div className="map-road r4" />
       <div className="map-label l1">공지천</div>
       <div className="map-label l2">춘천시청</div>
-      <div className="map-label l3">퇴계동</div>
+      <div className="map-label l3">효자동</div>
       <svg className="region-layer" viewBox="0 0 820 470" preserveAspectRatio="none">
         {!markersOnly && regions.map((region) => (
           <path key={region.name} className={`region-shape ${region.color}`} d={region.path} />

@@ -24,6 +24,8 @@ class RecommendationService:
     target: str,
     area: float,
     floor: int | None,
+    min_area: float | None = None,
+    max_area: float | None = None,
   ) -> list[LocationRecommendationResult]:
     self.loader.load_all()
     stores = self.loader.vacant_stores
@@ -36,7 +38,7 @@ class RecommendationService:
     results: list[tuple[VacantStore, MarketAnalysisData, ScoreBreakdown]] = []
     for store in stores:
       market = market_by_store[store.id]
-      scores = self.scoring_service.score(store, market, budget, area, floor, max_traffic)
+      scores = self.scoring_service.score(store, market, budget, area, floor, max_traffic, min_area, max_area)
       results.append((store, market, scores))
 
     sorted_results = sorted(results, key=lambda item: item[2].final_score, reverse=True)
@@ -81,6 +83,20 @@ def build_reasons(
     reasons.append(f"반경 내 동일 업종은 적지만 수요 검증이 추가로 필요합니다.")
   else:
     reasons.append(f"주변 {industry} 경쟁업체가 많아 차별화가 필요합니다.")
+
+  if store.area >= 100:
+    if "음식" in industry:
+      reasons.append("대형 음식점 운영에 적합한 넓은 전용면적을 갖추고 있습니다.")
+    elif "카페" in industry:
+      reasons.append("대형 카페나 베이커리 카페로 검토할 수 있는 넓은 면적입니다.")
+    elif "기타" in industry:
+      reasons.append("학원, 피트니스, 키즈카페 등 체류형 업종에 활용 가능한 규모입니다.")
+    else:
+      reasons.append("100평 이상 대형 매장 운영을 검토할 수 있는 규모입니다.")
+  elif store.area >= 50:
+    reasons.append("선택한 희망 규모와 유사한 중대형 면적대의 매물입니다.")
+  elif store.area <= 20:
+    reasons.append("소형 매장 운영에 적합한 임대료와 면적 조건입니다.")
 
   if scores.condition_score >= 24:
     reasons.append("예산, 면적, 층수 조건과 잘 맞습니다.")

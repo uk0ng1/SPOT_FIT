@@ -17,15 +17,10 @@ The listing data stays in the frontend CSV. Recommendations are rule-based: the 
 | Route | Description |
 | --- | --- |
 | `/` | Landing page |
-| `/select-role` | Role selection |
 | `/user/input` | Startup condition input |
 | `/user/properties` | Condition-based listing comparison |
 | `/user/simulator` | Profitability and BEP simulator |
 | `/user/report` | Final AI startup report |
-| `/broker/dashboard` | Broker dashboard |
-| `/broker/register` | Listing registration |
-| `/broker/leads` | Lead management |
-| `/broker/analytics` | Broker analytics |
 
 ## Frontend
 

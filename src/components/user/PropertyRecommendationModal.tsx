@@ -1,7 +1,10 @@
 import { MapPin, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { RecommendedProperty } from './PropertyCompareTable';
 import { PROPERTY_IMAGE_PLACEHOLDER } from '../../utils/propertyImageMapper';
+
+export const SIMULATION_SELECTED_PROPERTY_KEY = 'spotfit:selectedProperty';
 
 type PropertyRecommendationModalProps = {
   property: RecommendedProperty | null;
@@ -17,7 +20,39 @@ const scoreLabels = [
   ['rentScore', '임대료 부담'],
 ] as const;
 
+function parseFloor(propertyType: string) {
+  if (propertyType.includes('지하')) return '지하';
+  if (propertyType.includes('1층') || propertyType.includes('코너')) return '1층';
+  if (propertyType.includes('2층')) return '2층';
+  if (propertyType.includes('3층')) return '3층 이상';
+  return propertyType;
+}
+
+function toSimulationProperty(property: RecommendedProperty) {
+  return {
+    id: property.id,
+    name: property.name,
+    title: property.name,
+    address: property.location,
+    monthlyRent: property.rentAmount,
+    rent: property.rentAmount,
+    deposit: property.depositAmount,
+    maintenanceFee: property.maintenanceFeeAmount,
+    managementFee: property.maintenanceFeeAmount,
+    premium: property.premiumAmount,
+    area: property.areaPyeong,
+    size: property.size,
+    floor: parseFloor(property.type),
+    dealType: property.dealType,
+    businessTypeRecommendation: property.industry,
+    score: property.fit,
+    recommendationScore: property.recommendation?.score ?? property.fit,
+  };
+}
+
 export function PropertyRecommendationModal({ property, isOpen, onClose }: PropertyRecommendationModalProps) {
+  const navigate = useNavigate();
+
   useEffect(() => {
     if (!isOpen) return undefined;
     function handleKeyDown(event: KeyboardEvent) {
@@ -31,9 +66,26 @@ export function PropertyRecommendationModal({ property, isOpen, onClose }: Prope
 
   if (!isOpen || !property) return null;
 
-  const recommendation = property.recommendation;
+  const currentProperty = property;
+  const recommendation = currentProperty.recommendation;
   const analysis = recommendation?.marketAnalysis;
-  const imageUrl = property.imageUrl ?? PROPERTY_IMAGE_PLACEHOLDER;
+  const imageUrl = currentProperty.imageUrl ?? PROPERTY_IMAGE_PLACEHOLDER;
+  const reasons = (recommendation?.reasons ?? currentProperty.recommendationReasons ?? [
+    '입력 조건을 기준으로 후보 매물과 비교한 결과입니다.',
+    '임대 조건과 면적, 입지 정보를 함께 검토할 수 있습니다.',
+    '최종 계약 전 현장 방문과 주변 경쟁 현황 확인이 필요합니다.',
+  ]).slice(0, 5);
+
+  function handleSimulation() {
+    const selectedProperty = toSimulationProperty(currentProperty);
+    try {
+      window.localStorage.setItem(SIMULATION_SELECTED_PROPERTY_KEY, JSON.stringify(selectedProperty));
+    } catch {
+      // Navigation state still carries the selected property when storage is unavailable.
+    }
+    onClose();
+    navigate('/user/simulator', { state: { selectedProperty } });
+  }
 
   return (
     <div className="property-modal-backdrop" role="presentation" onClick={onClose}>
@@ -69,6 +121,10 @@ export function PropertyRecommendationModal({ property, isOpen, onClose }: Prope
               <div><dt>매물유형</dt><dd>{property.type}</dd></div>
               <div><dt>면적</dt><dd>{property.size}</dd></div>
               <div><dt>층수</dt><dd>{property.type}</dd></div>
+              <div><dt>월세</dt><dd>{property.rent}</dd></div>
+              <div><dt>보증금</dt><dd>{property.deposit}</dd></div>
+              <div><dt>관리비</dt><dd>{property.fee}</dd></div>
+              <div><dt>권리금</dt><dd>{property.premium}</dd></div>
             </dl>
           </div>
         </div>
@@ -77,9 +133,7 @@ export function PropertyRecommendationModal({ property, isOpen, onClose }: Prope
           <section className="property-modal-section">
             <h4>추천 이유</h4>
             <ul className="modal-reason-list">
-              {(recommendation?.reasons ?? property.recommendationReasons ?? []).slice(0, 5).map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
+              {reasons.map((reason) => <li key={reason}>{reason}</li>)}
             </ul>
           </section>
 
@@ -122,6 +176,11 @@ export function PropertyRecommendationModal({ property, isOpen, onClose }: Prope
               <p className="modal-note">상권 매출 데이터는 지역 규모 참고용으로만 표시됩니다.</p>
             </section>
           )}
+        </div>
+
+        <div className="property-modal-actions">
+          <button className="secondary-wide" type="button" onClick={onClose}>닫기</button>
+          <button className="primary-wide" type="button" onClick={handleSimulation}>수익성 시뮬레이션하기</button>
         </div>
       </article>
     </div>

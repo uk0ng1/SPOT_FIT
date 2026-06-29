@@ -83,7 +83,7 @@ export function PropertyCompareTable({ properties, selected, onSelect }: Propert
         </button>
       ))}
       <p className="footnote">
-        * 매물 추천 점수는 입력 조건과 매물 데이터에 대한 룰 기반 계산 결과입니다. 매출은 매물 기본 정보가 아니며 수익성 시뮬레이터에서 계산됩니다.
+        * 추천 점수는 업종 적합도, 임대 조건, 면적, 층수, 접근성, 사용자가 선택한 우선 조건을 종합해 산정합니다.
       </p>
     </div>
   );

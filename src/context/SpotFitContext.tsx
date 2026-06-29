@@ -74,6 +74,11 @@ const storageKeys = {
   summary: 'spotfit.aiSummary',
 };
 
+const allowedBusinessTypes = ['카페', '음식점', '미용', '편의점/소매', '기타'];
+const allowedTargetAges = ['10대', '20대', '30대', '40대', '50대 이상', '가족단위'];
+const allowedOperationTypes = ['1인 운영', '직원 1명', '직원 2~3명', '직원 4명 이상'];
+const allowedPriorityFactors = ['낮은 월세', '높은 유동인구', '주차 가능', '넓은 면적', '상권등급', '낮은 초기비용', '접근성', '권리금 없음'];
+
 function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
@@ -91,8 +96,33 @@ function writeStorage(key: string, value: unknown) {
     }
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Storage is best-effort only; UI state should still work in memory.
+    // Storage is best-effort only.
   }
+}
+
+function normalizeStartupConditions(value: StartupConditions): StartupConditions {
+  const priorityFactors = Array.isArray(value.priorityFactors)
+    ? value.priorityFactors.filter((factor) => allowedPriorityFactors.includes(factor))
+    : defaultConditions.priorityFactors;
+
+  const storeSize = Number.isFinite(value.storeSize)
+    ? Math.max(5, Math.min(180, value.storeSize))
+    : defaultConditions.storeSize;
+
+  return {
+    ...defaultConditions,
+    ...value,
+    businessType: allowedBusinessTypes.includes(value.businessType) ? value.businessType : defaultConditions.businessType,
+    targetAge: allowedTargetAges.includes(value.targetAge) ? value.targetAge : defaultConditions.targetAge,
+    operationType: allowedOperationTypes.includes(value.operationType) ? value.operationType : defaultConditions.operationType,
+    priorityFactors: priorityFactors.length ? priorityFactors : defaultConditions.priorityFactors,
+    budgetRent: typeof value.budgetRent === 'number' || value.budgetRent === '' ? value.budgetRent : defaultConditions.budgetRent,
+    budgetDeposit: typeof value.budgetDeposit === 'number' || value.budgetDeposit === '' ? value.budgetDeposit : defaultConditions.budgetDeposit,
+    storeSize,
+    minArea: Number.isFinite(value.minArea) ? Math.max(5, value.minArea) : defaultConditions.minArea,
+    maxArea: Number.isFinite(value.maxArea) ? Math.min(220, value.maxArea) : defaultConditions.maxArea,
+    preferredFloor: Number.isFinite(value.preferredFloor) ? value.preferredFloor : defaultConditions.preferredFloor,
+  };
 }
 
 function recommendationId(item: RecommendationResult) {
@@ -103,7 +133,7 @@ const SpotFitContext = createContext<SpotFitState | null>(null);
 
 export function SpotFitProvider({ children }: { children: ReactNode }) {
   const [startupConditionsState, setStartupConditionsState] = useState<StartupConditions>(() =>
-    readStorage(storageKeys.conditions, defaultConditions)
+    normalizeStartupConditions(readStorage(storageKeys.conditions, defaultConditions))
   );
   const [selectedListingState, setSelectedListingState] = useState<PropertyListing | null>(() =>
     readStorage<PropertyListing | null>(storageKeys.listing, null)

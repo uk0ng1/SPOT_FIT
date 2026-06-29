@@ -8,12 +8,12 @@ async function postJson<TResponse>(path: string, payload: unknown): Promise<TRes
   });
 
   if (!response.ok) {
-    let message = `API 요청 실패: ${response.status}`;
+    let message = `API 요청에 실패했습니다. (${response.status})`;
     try {
       const errorBody = await response.json();
       message = errorBody.detail || message;
     } catch {
-      // Keep the generic message when the server did not return JSON.
+      // Keep generic message.
     }
     throw new Error(message);
   }
@@ -124,6 +124,8 @@ export async function recommendStartupLocations(params: {
   budget: number;
   target: string;
   area: number;
+  minArea?: number;
+  maxArea?: number;
   floor?: number;
 }) {
   const searchParams = new URLSearchParams({
@@ -135,14 +137,20 @@ export async function recommendStartupLocations(params: {
   if (params.floor !== undefined) {
     searchParams.set('floor', String(params.floor));
   }
+  if (params.minArea !== undefined) {
+    searchParams.set('minArea', String(params.minArea));
+  }
+  if (params.maxArea !== undefined) {
+    searchParams.set('maxArea', String(params.maxArea));
+  }
   const response = await fetch(`${API_BASE_URL}/recommend?${searchParams.toString()}`);
   if (!response.ok) {
-    let message = `API 요청 실패: ${response.status}`;
+    let message = `추천 API 요청에 실패했습니다. (${response.status})`;
     try {
       const errorBody = await response.json();
       message = errorBody.detail || message;
     } catch {
-      // Keep the generic message when the server did not return JSON.
+      // Keep generic message.
     }
     throw new Error(message);
   }

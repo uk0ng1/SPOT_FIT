@@ -30,6 +30,7 @@ export type PropertyListing = {
   listingStatus: string;
   dong: string;
   areaPyeong: number;
+  areaSquareMeter: number;
   depositAmount: number;
   rentAmount: number;
   maintenanceFeeAmount: number;
@@ -41,6 +42,7 @@ export type PropertyListing = {
 };
 
 const colors: PropertyTone[] = ['blue', 'mint', 'violet'];
+const PYEONG_TO_SQUARE_METER = 3.3058;
 
 function parseCsvLine(line: string) {
   const values: string[] = [];
@@ -82,7 +84,7 @@ function parseCsv(raw: string): CsvRow[] {
 }
 
 function toNumber(value: string) {
-  const parsed = Number(value.replace(/,/g, ''));
+  const parsed = Number(String(value ?? '').replace(/,/g, ''));
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
@@ -96,8 +98,13 @@ function getIndustry(row: CsvRow) {
   const grade = row['상권등급'];
   const area = toNumber(row['전용면적_평']);
 
-  if (type.includes('1층') || type.includes('코너')) return '카페/디저트 추천';
-  if (area >= 30) return '음식점/프랜차이즈 추천';
+  if (area >= 120) return '피트니스/키즈카페 추천';
+  if (area >= 80) return '대형 음식점/대형 소매 추천';
+  if (area >= 50) return '대형 카페/스터디카페 추천';
+  if (type.includes('음식점')) return '음식점 추천';
+  if (type.includes('카페')) return '카페/베이커리 추천';
+  if (type.includes('학원')) return '학원/스터디카페 추천';
+  if (type.includes('1층') || type.includes('코너')) return '카페/소매 추천';
   if (grade === 'S') return '소매/생활서비스 추천';
   return '소형 창업 추천';
 }
@@ -113,10 +120,14 @@ function getFit(row: CsvRow, rank: number) {
 }
 
 function getStatus(fit: number) {
-  if (fit >= 92) return '매우 높음';
-  if (fit >= 84) return '높음';
-  if (fit >= 76) return '보통 이상';
-  return '검토 필요';
+  if (fit >= 92) return '매우 적합';
+  if (fit >= 84) return '적합';
+  if (fit >= 76) return '검토 가능';
+  return '추가 검토';
+}
+
+function formatArea(area: number) {
+  return `${area.toFixed(1)}평`;
 }
 
 function toListing(row: CsvRow, index: number): PropertyListing {
@@ -126,21 +137,24 @@ function toListing(row: CsvRow, index: number): PropertyListing {
   const deposit = toNumber(row['보증금_만원']);
   const premium = toNumber(row['권리금_만원']);
   const salePrice = toNumber(row['매매가_만원']);
+  const areaPyeong = toNumber(row['전용면적_평']);
+  const areaSquareMeter = toNumber(row['전용면적_㎡']) || Math.round(areaPyeong * PYEONG_TO_SQUARE_METER * 10) / 10;
   const fixed = rent + fee;
   const fit = getFit(row, rank);
+  const isSale = row['거래유형'] === '매매';
 
   return {
     rank,
     id: row['매물ID'],
     name: `${row['행정동']} ${row['매물유형']}`,
     location: row['도로명주소'],
-    deposit: row['거래유형'] === '매매' ? '-' : money(deposit),
-    rent: row['거래유형'] === '매매' ? '매매' : money(rent),
+    deposit: isSale ? '-' : money(deposit),
+    rent: isSale ? '매매' : money(rent),
     fee: money(fee),
     premium: money(premium, '권리금 없음'),
     salePrice: money(salePrice, '-'),
-    size: `${row['전용면적_평']}평`,
-    fixed: row['거래유형'] === '매매' ? money(fee) : `월 ${money(fixed)}`,
+    size: formatArea(areaPyeong),
+    fixed: isSale ? money(fee) : `월 ${money(fixed)}`,
     fit,
     status: getStatus(fit),
     color: colors[index % colors.length],
@@ -154,7 +168,8 @@ function toListing(row: CsvRow, index: number): PropertyListing {
     zoning: row['용도지역'],
     listingStatus: row['매물상태'],
     dong: row['행정동'],
-    areaPyeong: toNumber(row['전용면적_평']),
+    areaPyeong,
+    areaSquareMeter,
     depositAmount: deposit,
     rentAmount: rent,
     maintenanceFeeAmount: fee,
@@ -185,6 +200,7 @@ export function toRecommendationListing(property: PropertyListing) {
     propertyType: property.type,
     commercialGrade: property.grade,
     areaPyeong: property.areaPyeong,
+    areaSquareMeter: property.areaSquareMeter,
     deposit: property.depositAmount,
     rent: property.rentAmount,
     maintenanceFee: property.maintenanceFeeAmount,

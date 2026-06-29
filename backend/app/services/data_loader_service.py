@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import os
+import pickle
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -10,6 +12,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DOWNLOADS_DIR = Path.home() / "Downloads"
+CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache"
 
 
 @dataclass(frozen=True)
@@ -72,13 +75,13 @@ class DataLoaderService:
   def load_all(self) -> None:
     if self._loaded:
       return
-    self.traffic_records = aggregate_traffic_records(self._load_traffic_records())
+    self.traffic_records = self._load_aggregated_traffic_records()
     self.traffic_grid = build_traffic_grid(self.traffic_records)
     self.sales_records = self._load_sales_records()
     self.vacant_stores = self._load_vacant_stores()
     self._loaded = True
 
-  def _load_traffic_records(self) -> list[TrafficRecord]:
+  def _load_aggregated_traffic_records(self) -> list[TrafficRecord]:
     path = self._resolve_path(
       "TRAFFIC_CSV_PATH",
       [
@@ -86,6 +89,14 @@ class DataLoaderService:
         DOWNLOADS_DIR / "강원특별자치도 춘천시_관광지 및 상권 정밀 위치기반 이용자 실태 현황_20211221.csv",
       ],
     )
+    cached = load_cache(path, "traffic_aggregated")
+    if cached is not None:
+      return cached
+    aggregated = aggregate_traffic_records(self._load_traffic_records(path))
+    save_cache(path, "traffic_aggregated", aggregated)
+    return aggregated
+
+  def _load_traffic_records(self, path: Path) -> list[TrafficRecord]:
     records: list[TrafficRecord] = []
     with path.open("r", encoding="cp949", newline="") as file:
       for row in csv.DictReader(file):
@@ -189,6 +200,34 @@ class DataLoaderService:
       if path.exists():
         return path
     raise FileNotFoundError(f"{env_key}에 해당하는 CSV 파일을 찾을 수 없습니다.")
+
+
+def cache_file_for(source: Path, label: str) -> Path:
+  digest = hashlib.sha1(str(source).encode("utf-8")).hexdigest()[:16]
+  return CACHE_DIR / f"{label}_{digest}.pkl"
+
+
+def load_cache(source: Path, label: str) -> list | None:
+  cache_file = cache_file_for(source, label)
+  if not cache_file.exists():
+    return None
+  stat = source.stat()
+  try:
+    with cache_file.open("rb") as file:
+      payload = pickle.load(file)
+  except (pickle.UnpicklingError, EOFError, AttributeError, ImportError):
+    return None
+  if payload.get("mtime_ns") != stat.st_mtime_ns or payload.get("size") != stat.st_size:
+    return None
+  return payload.get("records")
+
+
+def save_cache(source: Path, label: str, records: list) -> None:
+  CACHE_DIR.mkdir(parents=True, exist_ok=True)
+  stat = source.stat()
+  cache_file = cache_file_for(source, label)
+  with cache_file.open("wb") as file:
+    pickle.dump({"mtime_ns": stat.st_mtime_ns, "size": stat.st_size, "records": records}, file)
 
 
 def to_float(value: str | None) -> float:
